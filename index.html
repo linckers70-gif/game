@@ -1,0 +1,1169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WarSihift — Campaign</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#050607;color:white;font-family:Arial;overflow:hidden;user-select:none}
+canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated}
+#hud{position:fixed;bottom:0;left:0;width:100%;height:96px;background:linear-gradient(#292929,#080808);border-top:4px solid #555;display:flex;justify-content:space-around;align-items:center;text-align:center;font-weight:bold;z-index:2}
+.stat small{display:block;color:#aaa;font-size:11px;margin-bottom:5px}
+.stat strong{font-size:25px}
+.red{color:#e33}.blue{color:#5ad4ff}.gold{color:#ffcf70}
+#crosshair{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:16px;height:16px;pointer-events:none;z-index:3}
+#crosshair:before,#crosshair:after{content:"";position:absolute;background:white;box-shadow:0 0 4px black}
+#crosshair:before{width:2px;height:16px;left:7px}
+#crosshair:after{height:2px;width:16px;top:7px}
+#damage{position:fixed;inset:0;pointer-events:none;background:radial-gradient(transparent 35%,rgba(180,0,0,.8));opacity:0;z-index:4;transition:opacity .1s}
+#message{position:fixed;top:20px;left:50%;transform:translateX(-50%);font-weight:bold;color:#ffd27a;text-shadow:0 2px 4px black;z-index:5;text-align:center}
+#help{position:fixed;right:12px;top:12px;color:#aaa;font-size:11px;text-align:right;line-height:1.6;text-shadow:1px 1px black;z-index:3}
+#overlay{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#252321,#050505 75%)}
+.panel{text-align:center;width:min(90%,650px);padding:25px}
+.logo{font-size:clamp(45px,9vw,85px);font-weight:1000;color:#c8c8c8;letter-spacing:5px;text-shadow:4px 4px #333,0 0 30px #888}
+.subtitle{letter-spacing:7px;color:#aaa;margin:8px 0 30px}
+.description{color:#aaa;line-height:1.8;font-size:14px}
+button{background:#30343a;border:2px solid #858585;color:white;font-size:17px;font-weight:bold;padding:14px 35px;margin:12px;cursor:pointer;letter-spacing:2px}
+button:hover{background:#62676e;box-shadow:0 0 20px #aaa}
+.hidden{display:none!important}
+#cutscene{position:fixed;inset:0;z-index:20;background:#030405;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#cinema{width:100%;height:72%;display:flex;align-items:center;justify-content:center;gap:clamp(25px,12vw,150px);background:linear-gradient(#090d12,#171b1d 75%,#050505);position:relative;overflow:hidden}
+.soldier{width:110px;height:240px;position:relative;filter:drop-shadow(0 0 15px #000)}
+.soldier .head{position:absolute;top:10px;left:28px;width:55px;height:55px;background:#a18b76;border-radius:35%}
+.soldier .helmet{position:absolute;top:5px;left:20px;width:70px;height:28px;background:#424c4b;border-radius:50% 50% 10% 10%;z-index:2}
+.soldier .body{position:absolute;top:65px;left:12px;width:88px;height:115px;background:#414a42;border:5px solid #272e2b;border-radius:15px}
+.soldier .arm{position:absolute;top:80px;width:22px;height:85px;background:#6c6556}
+.soldier .arm.left{left:0;transform:rotate(15deg)}
+.soldier .arm.right{right:0;transform:rotate(-15deg)}
+.soldier .legs{position:absolute;top:175px;left:20px;width:65px;height:65px;background:#262b2b}
+.soldier.friend{filter:drop-shadow(0 0 10px #c22)}
+#cinemaLight{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 15%,rgba(0,0,0,.8));pointer-events:none}
+#dialogue{background:#090b0d;border:1px solid #42484b;padding:20px;width:min(90%,700px);min-height:110px;text-align:center}
+#speaker{color:#e0b66c;font-size:12px;letter-spacing:3px}
+#dialogueText{font-size:18px;line-height:1.5;margin:12px}
+#stairsNotice{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);color:#ffcf70;text-align:center;font-weight:bold;font-size:22px;text-shadow:0 2px 5px black;pointer-events:none;z-index:5}
+#endScreen{position:fixed;inset:0;background:#050505;z-index:30;display:flex;align-items:center;justify-content:center;text-align:center}
+</style>
+</head>
+<body>
+
+<canvas id="game" width="480" height="300"></canvas>
+<div id="crosshair" class="hidden"></div>
+<div id="damage"></div>
+<div id="message"></div>
+<div id="stairsNotice"></div>
+
+<div id="help" class="hidden">
+WASD — MOVE<br>
+MOUSE — LOOK<br>
+SHIFT — RUN<br>
+1 — PISTOL | 2 — SHOTGUN<br>
+3 — KNIFE | 4 — MOLOTOV<br>
+R — RELOAD<br>
+F — KNIFE ATTACK<br>
+ESC — RELEASE MOUSE
+</div>
+
+<div id="hud" class="hidden">
+ <div class="stat"><small>HEALTH</small><strong class="red" id="health">100</strong></div>
+ <div class="stat"><small>ARMOR</small><strong class="blue" id="armor">50</strong></div>
+ <div class="stat"><small>KILLS</small><strong id="kills">0</strong></div>
+ <div class="stat"><small>AMMO</small><strong id="ammo">12 / 48</strong></div>
+ <div class="stat"><small>WEAPON</small><strong class="gold" id="weaponName">PISTOL</strong></div>
+ <div class="stat"><small>FLOOR</small><strong id="floor">1</strong></div>
+ <div class="stat"><small>MOLOTOV</small><strong class="gold" id="molotovCount">3</strong></div>
+</div>
+
+<div id="overlay">
+ <div class="panel">
+  <div class="logo">WARSIHIFT</div>
+  <div class="subtitle">SUBTERRANEAN OPERATION</div>
+  <p class="description">
+   MILITARY COMPLEX — RESTRICTED SECTOR<br><br>
+   A team was sent to investigate an emergency signal.<br>
+   Something is hunting the soldiers inside the building.<br>
+   Descend to the last level and survive.
+  </p>
+  <p class="description">
+   WASD: Movement · Mouse: Aim · Click: Shoot<br>
+   F: Knife · SHIFT: Run · R: Reload
+  </p>
+  <button id="start">START CAMPAIGN</button>
+ </div>
+</div>
+
+<div id="cutscene" class="hidden">
+ <div id="cinema">
+  <div class="soldier">
+   <div class="helmet"></div><div class="head"></div>
+   <div class="body"></div><div class="arm left"></div>
+   <div class="arm right"></div><div class="legs"></div>
+  </div>
+  <div class="soldier friend" id="friend">
+   <div class="helmet"></div><div class="head"></div>
+   <div class="body"></div><div class="arm left"></div>
+   <div class="arm right"></div><div class="legs"></div>
+  </div>
+  <div id="cinemaLight"></div>
+ </div>
+ <div id="dialogue">
+  <div id="speaker">SOLDIER 01</div>
+  <div id="dialogueText">Do you hear that noise?</div>
+  <button id="nextDialogue">CONTINUE</button>
+ </div>
+</div>
+
+<div id="endScreen" class="hidden">
+ <div class="panel">
+  <div class="logo">MISSION COMPLETED</div>
+  <div class="subtitle">WARSIHIFT</div>
+  <p class="description">You reached the last level of the complex.</p>
+  <button onclick="location.reload()">PLAY AGAIN</button>
+ </div>
+</div>
+
+<script>
+"use strict";
+
+// =============================================
+// WARSIHIFT - FPS CAMPAIGN
+// =============================================
+
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+const W=canvas.width,H=canvas.height;
+const FOV=Math.PI/3;
+const zBuffer=new Float32Array(W);
+
+const $=id=>document.getElementById(id);
+const overlay=$("overlay");
+const hud=$("hud");
+const help=$("help");
+const crosshair=$("crosshair");
+const damageEffect=$("damage");
+
+const rand=(a,b)=>Math.random()*(b-a)+a;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+let running=false;
+let cutsceneRunning=false;
+let lastTime=0;
+let gameTime=0;
+let currentFloor=1;
+const MAX_FLOORS=5;
+
+let player={x:2.5,y:2.5,angle:0,health:100,armor:50,kills:0};
+
+const weapons={
+ pistol:{name:"PISTOL",magazine:12,ammo:12,reserve:48,damage:35,cooldown:350,reload:1000},
+ shotgun:{name:"SHOTGUN",magazine:6,ammo:6,reserve:24,damage:19,cooldown:850,reload:1450}
+};
+
+let currentWeapon="pistol";
+let enemies=[];
+let particles=[];
+let keys={};
+let doors={};
+let destroyedDoors=new Set();
+
+let lastShot=0;
+let reloading=false;
+let reloadTimer=0;
+let reloadProgress=0;
+let weaponKick=0;
+let muzzleFlash=0;
+let knifeSwing=0;
+let damageFlash=0;
+let weaponKickVelocity=0;
+let aimKick=0;
+let weaponSway=0;
+let weaponSwitchAnim=0;
+let weaponSwitchFrom=0;
+let footstepTimer=0;
+let molotovCount=3;
+let fireZones=[];
+let molotovProjectiles=[];
+let audioContext=null;
+let audioReady=false;
+let spawnTimer=25;
+let spawnCount=0;
+let stairCooldown=0;
+let messageTimer=0;
+
+let map=[];
+
+// =============================================
+// MAPS & FLOORS
+// =============================================
+
+const baseMap=[
+"################",
+"#..............#",
+"#..............#",
+"#..............#",
+"#..##..........#",
+"#..##....##....#",
+"#........##....#",
+"#..............#",
+"#....####......#",
+"#....#.........#",
+"#....#.........#",
+"#..............#",
+"#......##......#",
+"#..............#",
+"#..............#",
+"################"
+];
+
+function createFloor(){
+ map=baseMap.map(row=>row.split(""));
+
+ if(currentFloor===1){
+  map[2][4]="D";
+  map[2][6]="V";
+ }else{
+  map[2][4]=".";
+  map[2][6]=".";
+ }
+
+ map[13][13]="S";
+ map[2][6]="V";
+
+ doors={};
+ destroyedDoors=new Set();
+ enemies=[];
+ particles=[];
+ fireZones=[];
+ molotovProjectiles=[];
+ spawnTimer=25;
+ spawnCount=0;
+
+ player.x=2.5;
+ player.y=2.5;
+ player.angle=0;
+
+ if(currentFloor>1){
+  showMessage("FLOOR "+currentFloor+" — NEW AREA");
+ }
+
+ const initial=4+(currentFloor-1)*3;
+ spawnEnemyBatch(initial);
+}
+
+function doorKey(x,y){return x+","+y;}
+
+function isDoor(x,y){
+ return map[y]?.[x]==="D"&&!destroyedDoors.has(doorKey(x,y));
+}
+
+function isStairs(x,y){
+ return map[y]?.[x]==="S";
+}
+
+function isSecretWall(x,y){
+ return map[y]?.[x]==="V";
+}
+
+function checkWall(x,y){
+ const mx=Math.floor(x),my=Math.floor(y);
+ if(mx<0||my<0||mx>=16||my>=16)return true;
+ return map[my][mx]==="#"||isDoor(mx,my)||isSecretWall(mx,my);
+}
+
+// =============================================
+// PROCEDURAL TEXTURES
+// =============================================
+
+const texture=document.createElement("canvas");
+texture.width=64;texture.height=64;
+const tx=texture.getContext("2d");
+
+tx.fillStyle="#55504a";
+tx.fillRect(0,0,64,64);
+
+for(let y=0;y<64;y+=16){
+ for(let x=0;x<64;x+=32){
+  tx.fillStyle=Math.random()>.5?"#625b52":"#49443e";
+  tx.fillRect(x+(y%32?16:0),y,31,15);
+  tx.strokeStyle="#292725";
+  tx.strokeRect(x+(y%32?16:0),y,31,15);
+ }
+}
+
+for(let i=0;i<180;i++){
+ tx.fillStyle=Math.random()>.5?"#77716a":"#35312e";
+ tx.fillRect(rand(0,64),rand(0,64),rand(1,3),rand(1,3));
+}
+
+const metal=document.createElement("canvas");
+metal.width=64;metal.height=64;
+const mt=metal.getContext("2d");
+const metalGradient=mt.createLinearGradient(0,0,64,0);
+metalGradient.addColorStop(0,"#30383d");
+metalGradient.addColorStop(.5,"#899196");
+metalGradient.addColorStop(1,"#252b30");
+mt.fillStyle=metalGradient;
+mt.fillRect(0,0,64,64);
+
+for(let y=0;y<64;y+=16){
+ mt.fillStyle="#24292d";
+ mt.fillRect(0,y,64,2);
+ for(const x of [5,57]){
+  mt.fillStyle="#c2c7c9";
+  mt.beginPath();mt.arc(x,y+7,2,0,Math.PI*2);mt.fill();
+ }
+}
+
+// Secret wall texture with corrected orientation and preserved text
+const secretTexture=document.createElement("canvas");
+secretTexture.width=256;secretTexture.height=128;
+const stx=secretTexture.getContext("2d");
+stx.fillStyle="#292522";stx.fillRect(0,0,256,128);
+for(let i=0;i<900;i++){
+ stx.fillStyle=Math.random()>.5?"rgba(190,170,140,.08)":"rgba(0,0,0,.16)";
+ stx.fillRect(rand(0,256),rand(0,128),rand(1,5),rand(1,4));
+}
+stx.strokeStyle="#090909";stx.lineWidth=5;stx.strokeRect(8,8,240,112);
+stx.fillStyle="#c9b89b";stx.textAlign="center";stx.font="bold 19px Arial";
+stx.shadowColor="#e6c58a";stx.shadowBlur=7;
+stx.fillText("Eles amam a",128,57);
+stx.fillText("Veeronica :3",128,83);
+stx.shadowBlur=0;
+
+// =============================================
+// PROCEDURAL AUDIO (Web Audio)
+// =============================================
+function initAudio(){
+ try{
+  if(!audioContext)audioContext=new(window.AudioContext||window.webkitAudioContext)();
+  if(audioContext.state==="suspended")audioContext.resume();
+  audioReady=true;
+ }catch(err){console.warn("Audio unavailable:",err)}
+}
+function audioNoise(duration=.12,volume=.12,filterFreq=1200){
+ if(!audioReady||!audioContext)return;
+ const length=Math.max(1,Math.floor(audioContext.sampleRate*duration));
+ const buffer=audioContext.createBuffer(1,length,audioContext.sampleRate);
+ const data=buffer.getChannelData(0);
+ for(let i=0;i<length;i++)data[i]=(Math.random()*2-1)*(1-i/length);
+ const source=audioContext.createBufferSource();
+ const filter=audioContext.createBiquadFilter();filter.type="lowpass";filter.frequency.value=filterFreq;
+ const gain=audioContext.createGain();gain.gain.setValueAtTime(volume,audioContext.currentTime);
+ gain.gain.exponentialRampToValueAtTime(.001,audioContext.currentTime+duration);
+ source.buffer=buffer;source.connect(filter);filter.connect(gain);gain.connect(audioContext.destination);source.start();
+}
+function audioTone(freq,duration=.1,type="square",volume=.06,endFreq=null){
+ if(!audioReady||!audioContext)return;
+ const osc=audioContext.createOscillator(),gain=audioContext.createGain();
+ osc.type=type;osc.frequency.setValueAtTime(freq,audioContext.currentTime);
+ if(endFreq)osc.frequency.exponentialRampToValueAtTime(Math.max(1,endFreq),audioContext.currentTime+duration);
+ gain.gain.setValueAtTime(volume,audioContext.currentTime);
+ gain.gain.exponentialRampToValueAtTime(.001,audioContext.currentTime+duration);
+ osc.connect(gain);gain.connect(audioContext.destination);osc.start();osc.stop(audioContext.currentTime+duration);
+}
+function playSound(name){
+ if(!audioReady)return;
+ switch(name){
+  case "pistol": audioNoise(.11,.2,2600);audioTone(125,.13,"sawtooth",.11,38);break;
+  case "shotgun": audioNoise(.28,.3,1800);audioTone(82,.25,"sawtooth",.16,24);break;
+  case "reload": audioTone(520,.055,"square",.045,260);setTimeout(()=>audioTone(330,.07,"square",.05,170),230);setTimeout(()=>audioTone(680,.06,"square",.04,350),520);break;
+  case "knife": audioNoise(.09,.075,3200);audioTone(720,.09,"triangle",.04,220);break;
+  case "metal": audioNoise(.16,.16,3200);audioTone(900,.12,"square",.07,280);break;
+  case "doorBreak": audioNoise(.38,.22,850);audioTone(105,.32,"sawtooth",.13,32);break;
+  case "step": audioNoise(.055,.045,450);audioTone(72,.06,"triangle",.025,40);break;
+  case "enemyHit": audioNoise(.1,.08,1000);audioTone(95,.12,"sawtooth",.06,40);break;
+  case "playerHit": audioTone(75,.2,"sawtooth",.1,30);break;
+  case "molotovThrow": audioNoise(.2,.14,1500);audioTone(180,.22,"triangle",.06,75);break;
+  case "fire": audioNoise(.24,.045,700);break;
+  case "empty": audioTone(240,.045,"square",.035,180);break;
+ }
+}
+
+// =============================================
+// RAYCASTING
+// =============================================
+
+function castRay(angle){
+ const rayX=Math.cos(angle),rayY=Math.sin(angle);
+ let mapX=Math.floor(player.x),mapY=Math.floor(player.y);
+
+ const deltaX=Math.abs(1/(rayX||.00001));
+ const deltaY=Math.abs(1/(rayY||.00001));
+
+ let stepX,stepY,sideX,sideY;
+
+ if(rayX<0){stepX=-1;sideX=(player.x-mapX)*deltaX}
+ else{stepX=1;sideX=(mapX+1-player.x)*deltaX}
+
+ if(rayY<0){stepY=-1;sideY=(player.y-mapY)*deltaY}
+ else{stepY=1;sideY=(mapY+1-player.y)*deltaY}
+
+ let side=0,hit=false,loops=0;
+
+ while(!hit&&loops++<64){
+  if(sideX<sideY){sideX+=deltaX;mapX+=stepX;side=0}
+  else{sideY+=deltaY;mapY+=stepY;side=1}
+
+  if(mapX<0||mapY<0||mapX>=16||mapY>=16)hit=true;
+  else if(map[mapY][mapX]==="#"||isDoor(mapX,mapY)||isSecretWall(mapX,mapY))hit=true;
+ }
+
+ const distance=Math.max(.01,side===0?sideX-deltaX:sideY-deltaY);
+ let wallX=side===0?player.y+distance*rayY:player.x+distance*rayX;
+ wallX-=Math.floor(wallX);
+
+ return{distance,side,wallX,mapX,mapY,metal:isDoor(mapX,mapY),secret:isSecretWall(mapX,mapY)};
+}
+
+// =============================================
+// WORLD RENDERING
+// =============================================
+
+function renderWorld(){
+ const sky=ctx.createLinearGradient(0,0,0,H/2);
+ sky.addColorStop(0,"#050608");
+ sky.addColorStop(1,"#29201d");
+ ctx.fillStyle=sky;
+ ctx.fillRect(0,0,W,H/2);
+
+ const floorGradient=ctx.createLinearGradient(0,H/2,0,H);
+ floorGradient.addColorStop(0,"#39312c");
+ floorGradient.addColorStop(1,"#090909");
+ ctx.fillStyle=floorGradient;
+ ctx.fillRect(0,H/2,W,H/2);
+
+ for(let x=0;x<W;x++){
+  const cameraX=2*x/W-1;
+  const angle=player.angle+Math.atan(cameraX*Math.tan(FOV/2));
+  const ray=castRay(angle);
+  const distance=ray.distance*Math.cos(angle-player.angle);
+  zBuffer[x]=distance;
+
+  const wallHeight=Math.min(H*3,H/distance);
+  const top=(H-wallHeight)/2;
+  const tex=ray.secret?secretTexture:(ray.metal?metal:texture);
+
+  let texX=Math.floor(ray.wallX*(ray.secret?256:64));
+  // Fixed texture mirroring/inversion for correct reading orientation
+  if((ray.side===0&&Math.cos(angle)<0)||(ray.side===1&&Math.sin(angle)>0))texX=(ray.secret?255:63)-texX;
+  if(ray.secret)texX=Math.floor(texX);
+
+  const shade=clamp(1-distance*.12,.12,.85)*(ray.side===1?.72:1);
+  ctx.globalAlpha=shade;
+  ctx.drawImage(tex,texX,0,1,ray.secret?128:64,x,top,1,wallHeight);
+  ctx.globalAlpha=1;
+ }
+
+ const dx=13.5-player.x,dy=13.5-player.y;
+ const distance=Math.hypot(dx,dy);
+ if(distance<8){
+  const angle=Math.atan2(dy,dx)-player.angle;
+  const normalized=Math.atan2(Math.sin(angle),Math.cos(angle));
+  const sx=W/2+Math.tan(normalized)/Math.tan(FOV/2)*W/2;
+  if(Math.abs(normalized)<FOV*.9){
+   ctx.fillStyle="#d5a24b";
+   ctx.fillRect(sx-5,H*.78,10,3);
+   ctx.fillRect(sx-9,H*.83,18,3);
+  }
+ }
+}
+
+// =============================================
+// ENEMIES
+// =============================================
+
+function spawnEnemyBatch(amount){
+ const positions=[
+  [10.5,2.5],[13.5,4.5],[10.5,7.5],
+  [5.5,7.5],[2.5,12.5],[11.5,12.5],
+  [7.5,13.5],[8.5,3.5],[3.5,10.5],
+  [12.5,10.5],[6.5,12.5],[13.5,6.5],
+  [9.5,9.5],[2.5,8.5],[11.5,5.5]
+ ];
+
+ for(let i=0;i<amount;i++){
+  let pos=positions[Math.floor(rand(0,positions.length))];
+  let attempts=0;
+
+  while((Math.hypot(pos[0]-player.x,pos[1]-player.y)<4||checkWall(pos[0],pos[1]))&&attempts++<30){
+   pos=[rand(1.5,14.5),rand(1.5,14.5)];
+  }
+
+  enemies.push({
+   x:pos[0],y:pos[1],
+   health:80+currentFloor*12,
+   maxHealth:80+currentFloor*12,
+   speed:.65+currentFloor*.06,
+   attackTimer:rand(.5,2),
+   hit:0,dead:false,
+   phase:rand(0,6.28),
+   type:Math.floor(rand(0,3))
+  });
+ }
+ spawnCount+=amount;
+ showMessage(amount+" ENEMIES DETECTED!");
+}
+
+function drawEnemy(e){
+ const dx=e.x-player.x,dy=e.y-player.y;
+ const distance=Math.hypot(dx,dy);
+ let angle=Math.atan2(dy,dx)-player.angle;
+ angle=Math.atan2(Math.sin(angle),Math.cos(angle));
+
+ if(Math.abs(angle)>FOV*.9||distance<.1)return;
+
+ const screenX=W/2+Math.tan(angle)/Math.tan(FOV/2)*W/2;
+ const size=clamp(H/distance*.78,4,H*2);
+ const top=H/2-size*.55+Math.sin(gameTime*4+e.phase)*2;
+
+ ctx.save();
+ ctx.translate(screenX,top);
+
+ ctx.fillStyle=e.hit>0?"#fff":e.type===0?"#555f63":e.type===1?"#596b40":"#51494c";
+ ctx.fillRect(-size*.25,size*.26,size*.5,size*.53);
+
+ ctx.fillStyle="#252b2d";
+ ctx.fillRect(-size*.32,size*.32,size*.64,size*.35);
+
+ ctx.fillStyle=e.hit>0?"#fff":"#a18a73";
+ ctx.fillRect(-size*.19,size*.04,size*.38,size*.25);
+
+ ctx.fillStyle=e.hit>0?"#fff":"#30373b";
+ ctx.fillRect(-size*.23,size*.02,size*.46,size*.11);
+ ctx.fillRect(-size*.18,-size*.04,size*.36,size*.09);
+
+ ctx.fillStyle=e.hit>0?"#fff":"#ff291e";
+ ctx.fillRect(-size*.14,size*.13,size*.28,size*.055);
+
+ ctx.strokeStyle=e.hit>0?"#fff":"#7b827d";
+ ctx.lineWidth=size*.12;
+ ctx.beginPath();
+ ctx.moveTo(-size*.2,size*.35);ctx.lineTo(-size*.37,size*.62);
+ ctx.moveTo(size*.2,size*.35);ctx.lineTo(size*.37,size*.62);
+ ctx.stroke();
+
+ ctx.fillStyle="#17191a";
+ ctx.fillRect(size*.18,size*.51,size*.3,size*.09);
+
+ ctx.fillStyle="#292e32";
+ ctx.fillRect(-size*.2,size*.76,size*.15,size*.18);
+ ctx.fillRect(size*.05,size*.76,size*.15,size*.18);
+
+ ctx.restore();
+
+ if(e.health<e.maxHealth){
+  ctx.fillStyle="#300";
+  ctx.fillRect(screenX-size*.3,top-8,size*.6,4);
+  ctx.fillStyle="#e33";
+  ctx.fillRect(screenX-size*.3,top-8,size*.6*(e.health/e.maxHealth),4);
+ }
+}
+
+function renderEnemies(){
+ const visible=enemies.filter(e=>!e.dead);
+ visible.sort((a,b)=>
+  Math.hypot(b.x-player.x,b.y-player.y)-
+  Math.hypot(a.x-player.x,a.y-player.y)
+ );
+
+ for(const e of visible){
+  const dx=e.x-player.x,dy=e.y-player.y;
+  const distance=Math.hypot(dx,dy);
+  let angle=Math.atan2(dy,dx)-player.angle;
+  angle=Math.atan2(Math.sin(angle),Math.cos(angle));
+
+  if(Math.abs(angle)>FOV*.9)continue;
+
+  const screenX=W/2+Math.tan(angle)/Math.tan(FOV/2)*W/2;
+  const size=H/Math.max(.1,distance)*.78;
+  const left=Math.max(0,Math.floor(screenX-size/2));
+  const right=Math.min(W-1,Math.ceil(screenX+size/2));
+
+  let visibleInFront=false;
+  for(let x=left;x<=right;x++){
+   if(distance*Math.cos(angle)<zBuffer[x]+.15){
+    visibleInFront=true;
+    break;
+   }
+  }
+
+  if(visibleInFront)drawEnemy(e);
+ }
+}
+
+// =============================================
+// PARTICLES
+// =============================================
+
+function addParticles(x,y,count,color,type="spark"){
+ for(let i=0;i<count;i++){
+  const a=rand(0,Math.PI*2),speed=rand(20,100);
+  particles.push({
+   x,y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,
+   life:type==="smoke"?1: .45,
+   maxLife:type==="smoke"?1:.45,
+   color,size:type==="smoke"?rand(3,8):rand(1,3),type
+  });
+ }
+}
+
+function renderParticles(){
+ for(const p of particles){
+  ctx.globalAlpha=clamp(p.life/p.maxLife,0,1);
+  ctx.fillStyle=p.color;
+  ctx.beginPath();
+  ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+  ctx.fill();
+ }
+ ctx.globalAlpha=1;
+}
+
+// =============================================
+// WEAPONS & ANIMATIONS
+// =============================================
+
+function drawWeapon(){
+ const switchDrop=weaponSwitchAnim>0?Math.sin(weaponSwitchAnim*Math.PI)*105:0;
+ const swayX=Math.sin(gameTime*7)*weaponSway;
+ const swayY=Math.cos(gameTime*10)*weaponSway*.45;
+
+ if(currentWeapon==="molotov"){
+  ctx.save();
+  const throwMotion=molotovThrowAnim>0?Math.sin((1-molotovThrowAnim/.42)*Math.PI)*-75:0;
+  ctx.translate(W/2+90+swayX,H-5+weaponKick+switchDrop+throwMotion);
+  ctx.rotate(molotovThrowAnim>0?-.45:Math.sin(gameTime*2)*.025);
+  ctx.fillStyle="#9b654e";ctx.fillRect(-18,-48,34,52);
+  ctx.fillStyle="#6d8b58";ctx.fillRect(-12,-112,25,68);
+  ctx.fillStyle="#b5c2a0";ctx.fillRect(-8,-125,17,16);
+  ctx.fillStyle="#d7d0a4";ctx.fillRect(-5,-137,11,13);
+  ctx.fillStyle="#ff9d28";ctx.beginPath();ctx.arc(0,-142,8+Math.sin(gameTime*20)*2,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+  return;
+ }
+
+ if(currentWeapon==="knife"){
+  const swing=knifeSwing>0?Math.sin((1-knifeSwing)*Math.PI)*90:0;
+  ctx.save();
+  ctx.translate(W/2+85+swayX,H-5+weaponKick+swing+switchDrop);
+
+  ctx.fillStyle="#a18a73";
+  ctx.fillRect(-15,-45,35,55);
+  ctx.fillStyle="#272727";
+  ctx.fillRect(-4,-85,14,55);
+  ctx.fillStyle="#b8c1c6";
+  ctx.beginPath();
+  ctx.moveTo(-4,-85);
+  ctx.lineTo(3,-165);
+  ctx.lineTo(15,-85);
+  ctx.fill();
+
+  ctx.restore();
+  return;
+ }
+
+ const shotgun=currentWeapon==="shotgun";
+ const reloadDrop=reloading?Math.sin(reloadProgress*Math.PI)*85:0;
+
+ ctx.save();
+ ctx.translate(W/2+swayX,H-5+weaponKick+reloadDrop+switchDrop);
+ ctx.rotate((reloading?Math.sin(reloadProgress*Math.PI)*.18:0)+Math.min(.28,weaponKick*.003));
+
+ ctx.fillStyle="#9b654e";
+ ctx.fillRect(-45,-53,25,45);
+ ctx.fillRect(20,-53,25,45);
+
+ if(shotgun){
+  ctx.fillStyle="#4d3424";
+  ctx.fillRect(-32,-75,64,48);
+  ctx.fillStyle="#999";
+  ctx.fillRect(-15,-110,30,55);
+  ctx.fillStyle="#333";
+  ctx.fillRect(-12,-120,24,20);
+  ctx.fillStyle="#18191b";
+  ctx.fillRect(-24,-45,48,45);
+ }else{
+  ctx.fillStyle="#30343a";
+  ctx.fillRect(-21,-95,42,55);
+  ctx.fillStyle="#858585";
+  ctx.fillRect(-13,-112,26,25);
+  ctx.fillStyle="#111";
+  ctx.fillRect(-7,-118,14,10);
+  ctx.fillStyle="#18191b";
+  ctx.fillRect(-15,-40,30,40);
+ }
+
+ if(muzzleFlash>0){
+  ctx.fillStyle="#ff9d22";
+  ctx.beginPath();
+  ctx.moveTo(-13,-115);
+  ctx.lineTo(-5,-153);
+  ctx.lineTo(0,-125);
+  ctx.lineTo(10,-158);
+  ctx.lineTo(15,-115);
+  ctx.fill();
+  ctx.fillStyle="#fff4a5";
+  ctx.beginPath();ctx.arc(0,-120,10,0,Math.PI*2);ctx.fill();
+ }
+
+ ctx.restore();
+}
+
+// =============================================
+// MOVEMENT
+// =============================================
+
+function movePlayer(dx,dy){
+ const radius=.19;
+ if(!checkWall(player.x+dx+Math.sign(dx)*radius,player.y))
+  player.x+=dx;
+ if(!checkWall(player.x,player.y+dy+Math.sign(dy)*radius))
+  player.y+=dy;
+}
+
+function updatePlayer(dt){
+ let forward=0,strafe=0;
+
+ if(keys.w||keys.arrowup)forward++;
+ if(keys.s||keys.arrowdown)forward--;
+ if(keys.d)strafe++;
+ if(keys.a)strafe--;
+
+ const length=Math.hypot(forward,strafe);
+ if(length>0){forward/=length;strafe/=length}
+
+ const speed=keys.shift?5.3:3.1;
+ if(length>0){footstepTimer-=dt;if(footstepTimer<=0){playSound("step");footstepTimer=keys.shift?.28:.43;}}
+ const fx=Math.cos(player.angle),fy=Math.sin(player.angle);
+ const sx=Math.cos(player.angle+Math.PI/2),sy=Math.sin(player.angle+Math.PI/2);
+
+ movePlayer(
+  (fx*forward+sx*strafe)*speed*dt,
+  (fy*forward+sy*strafe)*speed*dt
+ );
+}
+
+// =============================================
+// SHOOTING SYSTEM
+// =============================================
+
+function shoot(){
+ if(!running||reloading||currentWeapon==="knife")return;
+
+ const weapon=weapons[currentWeapon];
+ const now=performance.now();
+
+ if(now-lastShot<weapon.cooldown)return;
+
+ if(weapon.ammo<=0){
+  playSound("empty");
+  showMessage("OUT OF AMMO — PRESS R");
+  return;
+ }
+
+ lastShot=now;
+ weapon.ammo--;
+ const isShotgun=currentWeapon==="shotgun";
+ weaponKickVelocity+=isShotgun?92:48;
+ aimKick=clamp(aimKick+(isShotgun?.075:.028),0,.18);
+ muzzleFlash=.13;
+ playSound(currentWeapon);
+
+ const ray=castRay(player.angle);
+ let target=null,best=Infinity;
+
+ for(const e of enemies){
+  if(e.dead)continue;
+
+  const dx=e.x-player.x,dy=e.y-player.y;
+  const distance=Math.hypot(dx,dy);
+  let angle=Math.atan2(dy,dx)-player.angle;
+  angle=Math.atan2(Math.sin(angle),Math.cos(angle));
+
+  const tolerance=currentWeapon==="shotgun"?.18:.10;
+
+  if(Math.abs(angle)<tolerance&&distance<best&&
+     distance<ray.distance+.15&&distance<10){
+   best=distance;target=e;
+  }
+ }
+
+ if(target){
+  const pellets=currentWeapon==="shotgun"?7:1;
+  target.health-=weapon.damage*pellets*.65;
+  playSound("enemyHit");
+  target.hit=.12;
+  addParticles(W/2,H/2,12,"#a82720");
+
+  if(target.health<=0){
+   target.dead=true;
+   player.kills++;
+   addParticles(W/2,H/2,24,"#a82720");
+   showMessage("ENEMY ELIMINATED");
+  }
+
+ }else if(ray.metal){
+  playSound("metal");
+  const key=doorKey(ray.mapX,ray.mapY);
+  doors[key]=(doors[key]||0)+1;
+
+  addParticles(W/2,H/2,20,"#ffb52e");
+
+  if(doors[key]>=5){
+   destroyedDoors.add(key);
+   playSound("doorBreak");
+   showMessage("DOOR DESTROYED!");
+   addParticles(W/2,H/2,35,"#ffb52e");
+  }else{
+   showMessage("METAL DOOR "+doors[key]+"/5");
+  }
+
+ }else{
+  playSound("metal");
+  addParticles(W/2+rand(-5,5),H/2+rand(-5,5),18,"#858585","smoke");
+  showMessage("WALL HIT");
+ }
+
+ updateHUD();
+}
+
+// =============================================
+// MOLOTOV
+// =============================================
+let molotovThrowAnim=0;
+let molotovCooldown=0;
+function throwMolotov(){
+ if(!running||molotovCount<=0||molotovCooldown>0)return;
+ molotovCount--;molotovCooldown=.8;molotovThrowAnim=.42;
+ playSound("molotovThrow");
+ weaponKickVelocity+=30;
+ const maxDistance=4.2;
+ let tx=player.x,ty=player.y;
+ for(let d=.25;d<=maxDistance;d+=.2){
+  const nx=player.x+Math.cos(player.angle)*d;
+  const ny=player.y+Math.sin(player.angle)*d;
+  if(checkWall(nx,ny))break;
+  tx=nx;ty=ny;
+ }
+ molotovProjectiles.push({x:tx,y:ty,timer:.42});
+ updateHUD();
+ showMessage("MOLOTOV THROWN!");
+}
+function igniteMolotov(x,y){
+ fireZones.push({x,y,life:7,maxLife:7,damageTimer:0});
+ showMessage("FIRE! STAY BACK!");
+ playSound("fire");
+}
+function updateMolotov(dt){
+ molotovCooldown=Math.max(0,molotovCooldown-dt);
+ molotovThrowAnim=Math.max(0,molotovThrowAnim-dt);
+ for(const p of molotovProjectiles){
+  p.timer-=dt;
+  if(p.timer<=0)igniteMolotov(p.x,p.y);
+ }
+ molotovProjectiles=molotovProjectiles.filter(p=>p.timer>0);
+ for(const fire of fireZones){
+  fire.life-=dt;fire.damageTimer-=dt;
+  if(fire.damageTimer<=0){
+   fire.damageTimer=.35;
+   for(const e of enemies){
+    if(!e.dead&&Math.hypot(e.x-fire.x,e.y-fire.y)<1.8){
+     e.health-=18;
+     e.hit=.08;
+     playSound("fire");
+     if(e.health<=0){e.dead=true;player.kills++;showMessage("ENEMY BURNED!");}
+    }
+   }
+  }
+ }
+ fireZones=fireZones.filter(f=>f.life>0);
+}
+function renderFireZones(){
+ for(const fire of fireZones){
+  const dx=fire.x-player.x,dy=fire.y-player.y;
+  const distance=Math.hypot(dx,dy);
+  let angle=Math.atan2(dy,dx)-player.angle;
+  angle=Math.atan2(Math.sin(angle),Math.cos(angle));
+  if(Math.abs(angle)>FOV*.8||distance<.1)continue;
+  const sx=W/2+Math.tan(angle)/Math.tan(FOV/2)*W/2;
+  const size=clamp(H/distance*.22,3,75);
+  if(sx<0||sx>=W||distance>zBuffer[Math.floor(sx)])continue;
+  const flicker=Math.random()*size*.18;
+  ctx.fillStyle="rgba(255,75,8,.8)";
+  ctx.beginPath();ctx.ellipse(sx,H/2+size*.35,size*.65,size*.35,0,0,Math.PI*2);ctx.fill();
+  for(let i=0;i<4;i++){
+   ctx.fillStyle=i%2?"#ffb52e":"#ff5a12";
+   ctx.beginPath();ctx.moveTo(sx-size*.5+i*size*.25,H/2+size*.45);
+   ctx.quadraticCurveTo(sx-size*.3+i*size*.25,H/2-size*.4-flicker,sx-size*.12+i*size*.25,H/2+size*.3);
+   ctx.fill();
+  }
+ }
+}
+
+// =============================================
+// KNIFE
+// =============================================
+
+function knifeAttack(){
+ if(!running||reloading||knifeSwing>0)return;
+
+ knifeSwing=.35;
+ weaponKickVelocity+=20;
+ playSound("knife");
+ let hit=false;
+
+ for(const e of enemies){
+  if(e.dead)continue;
+
+  const dx=e.x-player.x,dy=e.y-player.y;
+  const distance=Math.hypot(dx,dy);
+  let angle=Math.atan2(dy,dx)-player.angle;
+  angle=Math.atan2(Math.sin(angle),Math.cos(angle));
+
+  if(distance<1.65&&Math.abs(angle)<.85){
+   e.health-=65;
+   e.hit=.15;
+   addParticles(W/2,H/2,10,"#a82720");
+   hit=true;
+
+   if(e.health<=0){
+    e.dead=true;
+    player.kills++;
+    showMessage("ENEMY ELIMINATED WITH KNIFE");
+   }else{
+    showMessage("KNIFE STRIKE!");
+   }
+  }
+ }
+
+ if(!hit)showMessage("SWING IN THE AIR!");
+ updateHUD();
+}
+
+// =============================================
+// RELOAD
+// =============================================
+
+function reload(){
+ if(!running||reloading||currentWeapon==="knife")return;
+
+ const w=weapons[currentWeapon];
+ if(w.ammo>=w.magazine||w.reserve<=0)return;
+
+ reloading=true;
+ playSound("reload");
+ reloadTimer=w.reload;
+ reloadProgress=0;
+ showMessage("RELOADING...");
+}
+
+function updateReload(dt){
+ if(!reloading)return;
+
+ reloadTimer-=dt*1000;
+ reloadProgress=clamp(1-reloadTimer/weapons[currentWeapon].reload,0,1);
+
+ if(reloadTimer<=0){
+  const w=weapons[currentWeapon];
+  const amount=Math.min(w.magazine-w.ammo,w.reserve);
+  w.ammo+=amount;
+  w.reserve-=amount;
+  reloading=false;
+  reloadProgress=0;
+  showMessage("WEAPON RELOADED");
+  updateHUD();
+ }
+}
+
+// =============================================
+// ENEMY AI
+// =============================================
+
+function updateEnemies(dt){
+ for(const e of enemies){
+  if(e.dead)continue;
+
+  e.hit=Math.max(0,e.hit-dt);
+  e.attackTimer-=dt;
+
+  const dx=player.x-e.x,dy=player.y-e.y;
+  const distance=Math.hypot(dx,dy);
+
+  if(distance>1.05){
+   const mx=dx/distance*e.speed*dt;
+   const my=dy/distance*e.speed*dt;
+
+   if(!checkWall(e.x+mx,e.y))e.x+=mx;
+   if(!checkWall(e.x,e.y+my))e.y+=my;
+  }else if(e.attackTimer<=0){
+   e.attackTimer=1.4+Math.random();
+   damagePlayer(rand(6,13)+currentFloor);
+  }
+ }
+
+ if(enemies.every(e=>e.dead)&&spawnCount>=enemies.length){
+  stairCooldown+=dt;
+  if(stairCooldown>2){
+   $("stairsNotice").innerText="STAIRS UNLOCKED — PRESS E OR WALK TO THEM";
+  }
+ }
+}
+
+function damagePlayer(amount){
+ if(player.armor>0){
+  const absorbed=Math.min(player.armor,amount*.6);
+  player.armor-=absorbed;
+  amount-=absorbed;
+ }
+ player.health=Math.max(0,player.health-amount);
+ damageFlash=.25;
+ playSound("playerHit");
+ updateHUD();
+
+ if(player.health<=0){
+  running=false;
+  $("endScreen").classList.remove("hidden");
+  $("endScreen").querySelector(".logo").innerText="YOU DIED";
+  $("endScreen").querySelector(".description").innerText="You succumbed to the threats inside the complex.";
+ }
+}
+
+// =============================================
+// HUD & MESSAGES
+// =============================================
+
+function updateHUD(){
+ $("health").innerText=Math.round(player.health);
+ $("armor").innerText=Math.round(player.armor);
+ $("kills").innerText=player.kills;
+ $("floor").innerText=currentFloor;
+ $("molotovCount").innerText=molotovCount;
+
+ if(currentWeapon==="knife"){
+  $("ammo").innerText="— / —";
+  $("weaponName").innerText="KNIFE";
+ }else if(currentWeapon==="molotov"){
+  $("ammo").innerText="— / —";
+  $("weaponName").innerText="MOLOTOV";
+ }else{
+  const w=weapons[currentWeapon];
+  $("ammo").innerText=w.ammo+" / "+w.reserve;
+  $("weaponName").innerText=w.name;
+ }
+}
+
+function showMessage(text){
+ $("message").innerText=text;
+ messageTimer=3;
+}
+
+// =============================================
+// GAME LOOP & EVENTS
+// =============================================
+
+function update(dt){
+ if(!running)return;
+
+ updatePlayer(dt);
+ updateReload(dt);
+ updateMolotov(dt);
+ updateEnemies(dt);
+
+ gameTime+=dt;
+
+ weaponKickVelocity+=(0-weaponKick)*15*dt;
+ weaponKick+=(weaponKickVelocity-weaponKick)*10*dt;
+ weaponKickVelocity*=.82;
+ aimKick=Math.max(0,aimKick-dt*1.2);
+ muzzleFlash=Math.max(0,muzzleFlash-dt);
+ knifeSwing=Math.max(0,knifeSwing-dt);
+ weaponSwitchAnim=Math.max(0,weaponSwitchAnim-dt);
+ damageFlash=Math.max(0,damageFlash-dt);
+ damageEffect.style.opacity=damageFlash*3.5;
+
+ if(messageTimer>0){
+  messageTimer-=dt;
+  if(messageTimer<=0)$("message").innerText="";
+}
+
+ if(isStairs(Math.floor(player.x),Math.floor(player.y))){
+  if(currentFloor<MAX_FLOORS){
+   currentFloor++;
+   createFloor();
+   showMessage("FLOOR "+currentFloor);
+  }else{
+   running=false;
+   $("endScreen").classList.remove("hidden");
+  }
+ }
+}
+
+function render(){
+ ctx.clearRect(0,0,W,H);
+ renderWorld();
+ renderFireZones();
+ renderEnemies();
+ renderParticles();
+ drawWeapon();
+}
+
+function loop(timestamp){
+ if(!lastTime)lastTime=timestamp;
+ const dt=Math.min(.1,(timestamp-lastTime)/1000);
+ lastTime=timestamp;
+
+ update(dt);
+ render();
+
+ requestAnimationFrame(loop);
+}
+
+window.addEventListener("keydown",e=>{
+ keys[e.key.toLowerCase()]=true;
+ if(e.key==="1") {currentWeapon="pistol";weaponSwitchAnim=.25;updateHUD();}
+ if(e.key==="2") {currentWeapon="shotgun";weaponSwitchAnim=.25;updateHUD();}
+ if(e.key==="3") {currentWeapon="knife";weaponSwitchAnim=.25;updateHUD();}
+ if(e.key==="4") {currentWeapon="molotov";weaponSwitchAnim=.25;updateHUD();}
+ if(e.key.toLowerCase()==="r") reload();
+ if(e.key.toLowerCase()==="f") knifeAttack();
+});
+
+window.addEventListener("keyup",e=>{
+ keys[e.key.toLowerCase()]=false;
+});
+
+canvas.addEventListener("click",()=>{
+ initAudio();
+ if(!running)return;
+ if(currentWeapon==="molotov") throwMolotov();
+ else shoot();
+});
+
+document.addEventListener("mousemove",e=>{
+ if(!running||document.pointerLockElement!==canvas)return;
+ player.angle+=e.movementX*.003;
+});
+
+$("start").addEventListener("click",()=>{
+ initAudio();
+ overlay.classList.add("hidden");
+ cutsceneRunning=true;
+ $("cutscene").classList.remove("hidden");
+});
+
+$("nextDialogue").addEventListener("click",()=>{
+ $("cutscene").classList.add("hidden");
+ cutsceneRunning=false;
+ running=true;
+ crosshair.classList.remove("hidden");
+ hud.classList.remove("hidden");
+ help.classList.remove("hidden");
+ canvas.requestPointerLock();
+ createFloor();
+ requestAnimationFrame(loop);
+});
+
+updateHUD();
+</script>
+</body>
+</html>
